@@ -2,7 +2,7 @@
     "id": "foodc",
     "name": "Food Commodities",
     "author": "DietrichT",
-    "version": "0.2.0",
+    "version": "0.2.1",
     "description": "Adds faction specific and general food commodities, plus the Central Kitchen and Consumer Market structures that produce and consume them across the sector.\n\nExperimental build",
     "gameVersion": "0.98a-RC8",
     "jars": [

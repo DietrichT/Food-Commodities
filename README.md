@@ -2,7 +2,7 @@
 
 A Starsector 0.98a mod that adds faction-flavoured food commodities and the **Central Kitchen**, a structure industry that produces them, plus the **Consumer Market** that buys them.
 
-Version 0.2.0 — experimental build.
+Version 0.2.1 — experimental build.
 
 ## Requirements
 
@@ -15,7 +15,7 @@ Version 0.2.0 — experimental build.
 |---|---|---|---|---|
 | Unit Banquet Hotpot | `foodc_heghotpot` | 35 | military, food | Central Kitchen (Hegemony / Diktat) |
 | Le Homard Bleu Impérial | `foodc_tritaclobster` | 32 | exotic, luxury | Central Kitchen (Tri-Tachyon) |
-| Artisian Organic Food | `foodc_ludcartisian` | 50 | military, food | Central Kitchen (Luddic / Independent / player) |
+| Artisanal Organic Food | `foodc_ludcartisian` | 50 | military, food | Central Kitchen (Luddic / Independent / player) |
 | Mix Spice Stew | `foodc_permixspicestrew` | 24 | food | Central Kitchen (Persean League) |
 | "Blast" Mix-them-All | `foodc_pirfoodmix` | 15 | food | Central Kitchen (pirates) |
 | Antique White Bottle Baijiu | `foodc_collectablebaijiu` | 5000 | exotic, luxury, nonecon | Salvage only |
@@ -34,9 +34,9 @@ It produces the specialty of the faction that owns the market **at the moment th
 | Tri-Tachyon | Le Homard Bleu Impérial |
 | Persean League | Mix Spice Stew |
 | Pirates | "Blast" Mix-them-All |
-| Luddic Church, Luddic Path, Knights of Ludd, Independent, player, unknown factions | Artisian Organic Food |
+| Luddic Church, Luddic Path, Knights of Ludd, Independent, player, unknown factions | Artisanal Organic Food |
 
-### Output
+### Full output
 
 ```
 units = max(1, round(((market size - 1) + farmland bonus) / divisor)) * size mult
@@ -49,14 +49,22 @@ units = max(1, round(((market size - 1) + farmland bonus) / divisor)) * size mul
 
 ### Inputs
 
-Each specialty has its own recipe; a shortage of any ingredient cuts into production. The Central Kitchen does not create any other demand — the buying side comes from the Consumer Market.
+Each kitchen requests only its recipe ingredients. The ingredient with the lowest **fraction of demand supplied** sets the production limit.
+
+```
+output = floor(capacity × min(1, available_1 / required_1, available_2 / required_2, ...))
+```
+
+Capacity includes production bonuses. Ingredient demand includes standard reductions. A waived input (effective demand of zero) imposes no limit. A required input with no stock stops production. A missing commodity record counts as zero stock.
+
+For example, a size-8 Tri-Tachyon kitchen without bonuses can produce 16 units. It needs 4 lobster, 4 artisanal food and 8 luxury goods. With 2 lobster, 4 artisanal food and 4 luxury goods it produces 8 units. Two half-supplied ingredients still allow half output. Restocking immediately restores capacity on the next calculation.
 
 | Produces | Requires |
 |---|---|
 | Unit Banquet Hotpot | food, organics, domestic goods |
 | Mix Spice Stew | food, organics, domestic goods |
-| Artisian Organic Food | domestic goods, organics |
-| Le Homard Bleu Impérial | lobster (Volturnian), Artisian Organic Food, luxury goods |
+| Artisanal Organic Food | domestic goods, organics |
+| Le Homard Bleu Impérial | lobster (Volturnian), Artisanal Organic Food, luxury goods |
 | "Blast" Mix-them-All | food, organics |
 
 Ingredient quantities scale with market size:
@@ -65,39 +73,37 @@ Ingredient quantities scale with market size:
 |---|---|
 | food, organics | `max(1, round((size - 2) / 2))` |
 | domestic goods, luxury goods | `max(1, (size - 4) / 2)` |
-| lobster, Artisian Organic Food | `max(1, (size - 5) / 2)` |
+| lobster, Artisanal Organic Food | `max(1, (size - 5) / 2)` |
 
 
 ## Consumer Market
 
-`foodc_consumer_market` — the demand side of the loop. Also tagged `structure` (no industry slot), present on every colony, and **not buildable** by the player: it is a background abstraction, not a choice.
+`foodc_consumer_market` is a mandatory background structure on each populated colony of size 3 or larger. It uses no industry slot. Players cannot build or shut it down.
 
-It is created automatically:
+The mod checks for missing Consumer Markets on load, at player founding and on each economy tick. This covers new NPC colonies, settlements that grow to size 3 and saves in which the structure was previously removed. A colony still waiting for its population industry qualifies once that industry exists.
 
-- on every existing colony the first time the mod runs on a save (NPC and player alike, size 3 or larger, any market with a population industry);
-- on any new colony the moment it is founded, through a `PlayerColonizationListener`, so a fresh player colony gets one immediately without waiting for a reload.
-
-It keeps a standing demand for all five foods, scaled by colony size:
+Base demand per food before AI core and administrator reductions follows this schedule.
 
 | Colony size | Demand per food |
 |---|---|
 | 3 | 1 |
-| 4 | 1.5 |
+| 4 | 2 |
 | 5 | 2 |
 | 6 | 3 |
 | 7 | 4 |
 | 8 | 5 |
 
-Stability follows what is actually on the shelves: **+1** while the four everyday foods are available, **+2** if the lobster dish is available as well, and nothing if the basics are missing. Because the lobster dish is only made in Tri-Tachyon space, the full +2 is genuinely hard to earn elsewhere.
+Above size 8, each additional size adds one unit. Stability requires at least one unit of each relevant food even if its modified demand falls to zero.
 
-## What gets added automatically
+- **+2** when the four staples and lobster dish meet their adjusted thresholds.
+- **+1** when the four staples meet their thresholds and lobster falls short.
+- **0** when any staple falls short or the Consumer Market is disrupted.
 
-On a new game — and once on an existing save — the mod adds:
+## Existing campaigns
 
-- a **Central Kitchen** to every non-player market that has a population industry, is size 4 or larger, and has farming, aquaculture or light industry;
-- a **Consumer Market** to every market with a population industry, size 3 or larger, player-owned included.
+The first installation seeds Central Kitchens on non-player markets with a population industry, size 4 or larger, and farming, aquaculture or light industry. The `$foodc.centralKitchensInstalled` flag protects the player's decision to remove a kitchen. Only Consumer Markets are repaired automatically.
 
-Each pass is tracked separately in sector memory (`$foodc.centralKitchensInstalled`, `$foodc.consumerMarketsInstalled`), so the mod never re-adds an industry the player removed, and adding the Consumer Market later still works on saves that already had kitchens.
+On upgrade from 0.1, kitchens stop requesting non-recipe foods. Existing 0.2 kitchens retain their specialty. Older kitchens without a recorded specialty adopt their owner's recipe on first application. The mod replaces old colonization listeners with one transient listener on each load.
 
 ## Baijiu: salvage only
 
@@ -120,7 +126,7 @@ Requires a **JDK 17** (Starsector 0.98 runs on Java 17).
 build.bat
 ```
 
-This compiles everything under `src/` against `starsector-core/starfarer.api.jar` and `starsector-core/log4j-1.2.9.jar`, then packs the classes into `jars/FoodCommodities.jar`. Both paths are relative to the mod folder, so the mod must stay inside `Starsector/mods/`.
+The script clears the generated `out/classes` directory before each build and replaces the installed JAR only after packaging succeeds. It compiles everything under `src/` against `starsector-core/starfarer.api.jar` and `starsector-core/log4j-1.2.9.jar`, then packs the classes into `jars/FoodCommodities.jar`. Both paths are relative to the mod folder, so the mod must stay inside `Starsector/mods/`.
 
 The jar is loaded through `mod_info.json`:
 
@@ -138,12 +144,12 @@ Food Commodities/
 ├── jars/FoodCommodities.jar
 ├── src/foodc/
 │   ├── FoodcModPlugin.java           entry point, startup self-check
-│   ├── FoodcColonizationListener.java gives new colonies a Consumer Market
+│   ├── FoodcColonizationListener.java handles colony founding and economy ticks
 │   └── econ/
-│       ├── CentralKitchen.java       industry behaviour: output, recipes, imports
+│       ├── CentralKitchen.java       recipes and ingredient-limited output
 │       ├── ConsumerMarket.java       background demand for the mod's foods
 │       ├── FoodcFoods.java           commodity ids and faction -> specialty map
-│       └── FoodcMarketInstaller.java seeds kitchens on NPC markets, once per save
+│       └── FoodcMarketInstaller.java seeds kitchens and repairs Consumer Markets
 ├── data/
 │   ├── campaign/commodities.csv
 │   ├── campaign/industries.csv
@@ -151,14 +157,14 @@ Food Commodities/
 │   └── strings/descriptions.csv
 └── graphics/
     ├── foodc_items/*.png             80x80 commodity icons
-    └── industries/foodc_tritacfoodproducer.png   190x95 industry image
+    └── industries/*.png             190x95 industry images
 ```
 
 All data files use the standard Starsector merge: the mod only adds its own rows and never modifies a core file.
 
 ## Compatibility
 
-- The mod is purely additive: new commodities, one new industry, and extra rows in existing drop groups.
+- The mod is purely additive: new commodities, two structures, and extra rows in existing drop groups.
 - It can be enabled on an existing campaign; the game will show the usual "mods changed" warning and the kitchens are added on first load.
 - Changing any CSV requires a **game restart** — commodity and industry specs are read once at startup.
 - No known conflicts. Nothing here replaces vanilla industries, so mods that alter population or trade should coexist with it; the Central Kitchen only reads the market and adds its own supply and demand entries.

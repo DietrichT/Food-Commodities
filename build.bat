@@ -1,25 +1,39 @@
 @echo off
-rem Rebuilds jars/FoodCommodities.jar from src/.
-rem Needs a JDK 17 on PATH (Starsector 0.98 runs on Java 17).
-setlocal
-cd /d "%~dp0"
+rem Run from Starsector\mods\Food Commodities with a JDK 17 on PATH.
+setlocal DisableDelayedExpansion
+cd /d "%~dp0" || exit /b 1
 
-set API=..\..\starsector-core\starfarer.api.jar
-set LOG4J=..\..\starsector-core\log4j-1.2.9.jar
+set "API=..\..\starsector-core\starfarer.api.jar"
+set "LOG4J=..\..\starsector-core\log4j-1.2.9.jar"
+if not exist "%API%" goto :missing
+if not exist "%LOG4J%" goto :missing
 
-if not exist out\classes mkdir out\classes
-if not exist jars mkdir jars
+rem Package a fresh directory so deleted classes never enter the JAR.
+if exist out\classes rmdir /s /q out\classes
+mkdir out\classes || goto :error
+if not exist jars mkdir jars || goto :error
 
-dir /s /b src\*.java > out\sources.txt
-javac -encoding UTF-8 --release 17 -cp "%API%;%LOG4J%" -d out\classes @out\sources.txt
+rem javac treats backslashes inside quoted argument-file entries as escapes.
+(for /r "%CD%\src" %%F in (*.java) do (
+    set "source=%%~fF"
+    setlocal EnableDelayedExpansion
+    echo "!source:\=/!"
+    endlocal
+)) > out\sources.txt
 if errorlevel 1 goto :error
 
-jar cf jars\FoodCommodities.jar -C out\classes .
+javac -encoding UTF-8 --release 17 -cp "%API%;%LOG4J%" -d out\classes @out\sources.txt
+if errorlevel 1 goto :error
+jar cf out\FoodCommodities.jar -C out\classes .
+if errorlevel 1 goto :error
+move /y out\FoodCommodities.jar jars\FoodCommodities.jar >nul
 if errorlevel 1 goto :error
 
 echo Built jars\FoodCommodities.jar
-goto :eof
+exit /b 0
 
+:missing
+echo Missing game libraries. Check "%API%" and "%LOG4J%".
 :error
 echo BUILD FAILED
 exit /b 1

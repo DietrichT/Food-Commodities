@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.2.1 — 2026-12-19
+
+- Kitchen output scales with the least-supplied ingredient as a fraction of adjusted demand. The result rounds down once. A completely missing required ingredient stops production.
+- Consumer Markets are mandatory. Missing markets return on load or an economy tick, including on newly eligible NPC colonies. Removed Central Kitchens stay removed.
+- Size-4 Consumer Markets request two units of each food. Standard demand reductions apply. Stability requires actual stock even when demand falls to zero.
+- Older kitchens discard obsolete specialty imports while retaining recipe ingredients. Loading replaces old colonization listeners with one transient listener.
+- The Windows build handles spaces in source paths, clears stale classes and replaces the JAR only after successful packaging.
+
 ## 0.2 — 2026-10-31
 
 First version with actual industry behaviour. Everything below is additive; the six commodities from 0.1 are unchanged in name and id.

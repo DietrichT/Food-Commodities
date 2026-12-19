@@ -3,15 +3,16 @@ package foodc.econ;
 import java.util.ArrayList;
 import java.util.List;
 
+import com.fs.starfarer.api.Global;
+import com.fs.starfarer.api.combat.MutableStat;
 import com.fs.starfarer.api.impl.campaign.econ.impl.BaseIndustry;
 import com.fs.starfarer.api.impl.campaign.ids.Commodities;
 import com.fs.starfarer.api.impl.campaign.ids.Conditions;
 import com.fs.starfarer.api.util.Pair;
 
 /**
- * Produces the specialty food of the owning faction out of locally sourced
- * staples, and imports the other factions' specialties for the tables of
- * officers and executives.
+ * Keeps its original specialty after a change of ownership. Production is
+ * limited by the ingredient with the lowest fraction of demand supplied.
  *
  * Tagged as a structure in industries.csv, so it does not use up one of a
  * colony's industry slots.
@@ -55,16 +56,49 @@ public class CentralKitchen extends BaseIndustry {
 
         // production inputs, scaled the same way as the output
         List<String> inputs = getInputs(specialty);
+        // A 0.1 save may retain imports owned by the kitchen. Leave other modifiers
+        // alone and never remove the artisanal food in the lobster recipe.
+        for (String food : FoodcFoods.MARKET_FOODS) {
+            if (!inputs.contains(food) && demand.containsKey(food)) {
+                getDemand(food).getQuantity().unmodifyFlat(getModId(0));
+            }
+        }
         for (String commodityId : inputs) {
             demand(commodityId, getInputAmount(commodityId, size) * mult);
         }
 
-        Pair<String, Integer> deficit = FoodcFoods.maxDeficit(this, inputs.toArray(new String[0]));
-        applyDeficitToProduction(1, deficit, specialty);
-
         if (!isFunctional()) {
             supply.clear();
+            return;
         }
+        applyIngredientLimit(specialty, inputs);
+    }
+
+    private void applyIngredientLimit(String specialty, List<String> inputs) {
+        MutableStat output = getSupply(specialty).getQuantity();
+        // Measure full capacity including bonuses, without the last tick's shortage.
+        output.unmodifyFlat(getModId(1));
+        if (Global.CODEX_TOOLTIP_MODE) return;
+
+        int capacity = Math.max(0, output.getModifiedInt());
+        Pair<String, Integer> loss = new Pair<String, Integer>();
+        loss.two = 0;
+        for (String id : inputs) {
+            int required = getDemand(id).getQuantity().getModifiedInt();
+            if (required <= 0) continue;
+            int available = FoodcFoods.available(market, id);
+            if (available >= required) continue;
+
+            // Floor once in whole units. Always compare against full capacity,
+            // so two half-supplied ingredients still allow half production.
+            int supported = (int) ((long) capacity * available / required);
+            int missing = capacity - supported;
+            if (missing > loss.two) {
+                loss.one = id;
+                loss.two = missing;
+            }
+        }
+        if (loss.two > 0) applyDeficitToProduction(1, loss, specialty);
     }
 
     private static List<String> getInputs(String specialty) {

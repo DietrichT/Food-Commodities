@@ -3,6 +3,7 @@ package foodc;
 import com.fs.starfarer.api.BaseModPlugin;
 import com.fs.starfarer.api.Global;
 import com.fs.starfarer.api.campaign.econ.CommoditySpecAPI;
+import com.fs.starfarer.api.campaign.listeners.ListenerManagerAPI;
 import com.fs.starfarer.api.loading.IndustrySpecAPI;
 
 import foodc.econ.CentralKitchen;
@@ -15,9 +16,6 @@ import org.apache.log4j.Logger;
 public class FoodcModPlugin extends BaseModPlugin {
 
     private static final Logger LOG = Global.getLogger(FoodcModPlugin.class);
-
-    /** Kept around so repeated loads do not register duplicate listeners. */
-    private static final FoodcColonizationListener COLONIZATION_LISTENER = new FoodcColonizationListener();
 
     @Override
     public void onApplicationLoad() {
@@ -57,10 +55,10 @@ public class FoodcModPlugin extends BaseModPlugin {
 
     @Override
     public void onGameLoad(boolean newGame) {
-        if (!Global.getSector().getListenerManager().hasListener(COLONIZATION_LISTENER)) {
-            Global.getSector().getListenerManager().addListener(COLONIZATION_LISTENER);
-        }
-        // covers saves created before the mod was enabled
+        // Drop every persisted 0.2 listener, including copies restored with new identities.
+        ListenerManagerAPI listeners = Global.getSector().getListenerManager();
+        listeners.removeListenerOfClass(FoodcColonizationListener.class);
+        listeners.addListener(new FoodcColonizationListener(), true);
         FoodcMarketInstaller.installOnce();
     }
 }

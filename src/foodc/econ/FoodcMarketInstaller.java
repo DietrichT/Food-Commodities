@@ -7,16 +7,11 @@ import com.fs.starfarer.api.impl.campaign.ids.Industries;
 
 import org.apache.log4j.Logger;
 
-/**
- * Puts Central Kitchens on the sector's food-producing markets so the new
- * commodities exist in the economy without the player having to build them.
- *
- * Runs once per save (tracked in the sector memory) and does nothing on
- * subsequent loads, so it never fights a player who tore an industry down.
- */
+/** Seed kitchens once per campaign and repair mandatory Consumer Markets independently. */
 public class FoodcMarketInstaller {
 
     public static final String KITCHENS_KEY = "$foodc.centralKitchensInstalled";
+    // Retained for compatibility with 0.2 saves. It no longer blocks repairs.
     public static final String CONSUMERS_KEY = "$foodc.consumerMarketsInstalled";
     private static final Logger LOG = Global.getLogger(FoodcMarketInstaller.class);
 
@@ -29,10 +24,9 @@ public class FoodcMarketInstaller {
             LOG.info("Central Kitchens installed on " + added + " markets.");
         }
 
+        ensureConsumerMarkets();
         if (!memory.getBoolean(CONSUMERS_KEY)) {
-            int added = installConsumerMarkets();
             memory.set(CONSUMERS_KEY, true);
-            LOG.info("Consumer Markets installed on " + added + " markets.");
         }
     }
 
@@ -65,18 +59,18 @@ public class FoodcMarketInstaller {
                 || market.hasIndustry(Industries.LIGHTINDUSTRY);
     }
 
-    private static int installConsumerMarkets() {
+    public static void ensureConsumerMarkets() {
         int added = 0;
         for (MarketAPI market : Global.getSector().getEconomy().getMarketsCopy()) {
-            if (market == null) continue;
-            if (market.isPlanetConditionMarketOnly()) continue;
-            if (!market.hasIndustry(Industries.POPULATION)) continue;
-            if (market.hasIndustry(ConsumerMarket.ID)) continue;
-            if (market.getSize() < 3) continue;
-
-            market.addIndustry(ConsumerMarket.ID);
-            added++;
+            if (ensureConsumerMarket(market)) added++;
         }
-        return added;
+        if (added > 0) LOG.info("Consumer Markets installed on " + added + " markets.");
+    }
+
+    public static boolean ensureConsumerMarket(MarketAPI market) {
+        if (market == null || market.isPlanetConditionMarketOnly() || market.getSize() < 3) return false;
+        if (market.hasIndustry(ConsumerMarket.ID) || !market.hasIndustry(Industries.POPULATION)) return false;
+        market.addIndustry(ConsumerMarket.ID);
+        return true;
     }
 }

@@ -6,7 +6,9 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
+import com.fs.starfarer.api.Global;
 import com.fs.starfarer.api.campaign.econ.CommodityOnMarketAPI;
+import com.fs.starfarer.api.campaign.econ.MarketAPI;
 import com.fs.starfarer.api.impl.campaign.econ.impl.BaseIndustry;
 import com.fs.starfarer.api.impl.campaign.ids.Factions;
 import com.fs.starfarer.api.util.Pair;
@@ -60,27 +62,25 @@ public class FoodcFoods {
         return food == null ? ARTISANAL : food;
     }
 
-    /**
-     * Same as BaseIndustry.getMaxDeficit, but tolerates a market that has no
-     * commodity data for one of these ids - which happens when the mod is
-     * enabled on a save that predates it.
-     */
+    /** Old saves may not have commodity data until the first economy update. */
+    static int available(MarketAPI market, String id) {
+        CommodityOnMarketAPI data = market.getCommodityData(id);
+        return data == null ? 0 : Math.max(0, data.getAvailable());
+    }
+
+    /** Round modified demand the same way as the industry tooltip. */
     public static Pair<String, Integer> maxDeficit(BaseIndustry industry, String... commodityIds) {
         Pair<String, Integer> result = new Pair<String, Integer>();
         result.two = 0;
-
+        if (Global.CODEX_TOOLTIP_MODE) return result;
         for (String id : commodityIds) {
-            int demand = (int) industry.getDemand(id).getQuantity().getModifiedValue();
-            CommodityOnMarketAPI com = industry.getMarket().getCommodityData(id);
-            int available = com == null ? 0 : com.getAvailable();
-
-            int deficit = Math.max(demand - available, 0);
+            int demand = industry.getDemand(id).getQuantity().getModifiedInt();
+            int deficit = demand - available(industry.getMarket(), id);
             if (deficit > result.two) {
                 result.one = id;
                 result.two = deficit;
             }
         }
-
         return result;
     }
 }
